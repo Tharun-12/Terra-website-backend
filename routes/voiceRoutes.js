@@ -1,45 +1,37 @@
 
 import express from "express";
-import crypto from "node:crypto";
-
 import {
   AccessToken,
-  AgentDispatchClient,
+  RoomAgentDispatch,
+  RoomConfiguration,
 } from "livekit-server-sdk";
+import crypto from "crypto";
 
 const router = express.Router();
 
-const AGENT_NAME = "terra-voice-agent";
+const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY;
+const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET;
+const LIVEKIT_URL = process.env.LIVEKIT_URL;
+
+const AGENT_NAME =
+  process.env.LIVEKIT_AGENT_NAME || "terra-voice-agent";
+
+const AGENT_DEPLOYMENT =
+  process.env.LIVEKIT_AGENT_DEPLOYMENT || "dev-75f801ac";
 
 router.post("/token", async (req, res) => {
   try {
-    const {
-      LIVEKIT_URL,
-      LIVEKIT_API_KEY,
-      LIVEKIT_API_SECRET,
-      LIVEKIT_AGENT_DEPLOYMENT,
-    } = process.env;
-
-    if (
-      !LIVEKIT_URL ||
-      !LIVEKIT_API_KEY ||
-      !LIVEKIT_API_SECRET
-    ) {
+    if (!LIVEKIT_API_KEY || !LIVEKIT_API_SECRET || !LIVEKIT_URL) {
       return res.status(500).json({
         success: false,
-        message: "LiveKit environment configuration is incomplete.",
+        message: "LiveKit environment variables are missing.",
       });
     }
 
-    const id = crypto.randomUUID()
-      .replace(/-/g, "")
-      .slice(0, 16);
+    const identity = `visitor-${crypto.randomUUID()}`;
+    const roomName = `terra-${crypto.randomUUID()}`;
 
-    const roomName = `terra-${id}`;
-    const identity = `visitor-${id}`;
-
-    // Create visitor token.
-    const accessToken = new AccessToken(
+    const token = new AccessToken(
       LIVEKIT_API_KEY,
       LIVEKIT_API_SECRET,
       {
@@ -48,7 +40,7 @@ router.post("/token", async (req, res) => {
       }
     );
 
-    accessToken.addGrant({
+    token.addGrant({
       roomJoin: true,
       room: roomName,
       canPublish: true,
@@ -56,42 +48,23 @@ router.post("/token", async (req, res) => {
       canPublishData: true,
     });
 
-    const jwt = await accessToken.toJwt();
-
-    // Convert WebSocket URL into HTTP URL for dispatch API.
-    const livekitHost = LIVEKIT_URL
-      .replace(/^wss:/, "https:")
-      .replace(/^ws:/, "http:")
-      .replace(/\/+$/, "");
-
-    const dispatchClient = new AgentDispatchClient(
-      livekitHost,
-      LIVEKIT_API_KEY,
-      LIVEKIT_API_SECRET
-    );
-
-    const dispatchOptions = LIVEKIT_AGENT_DEPLOYMENT
-      ? {
-          deployment: LIVEKIT_AGENT_DEPLOYMENT,
-        }
-      : undefined;
-
-    console.log("[VOICE] Creating agent dispatch:", {
-      roomName,
-      agentName: AGENT_NAME,
+    // IMPORTANT: Dispatch to the actual development deployment.
+    token.roomConfig = new RoomConfiguration({
+      agents: [
+        new RoomAgentDispatch({
+          agentName: AGENT_NAME,
+          deployment: AGENT_DEPLOYMENT,
+        }),
+      ],
     });
 
-    const dispatch = await dispatchClient.createDispatch(
-      roomName,
-      AGENT_NAME,
-      dispatchOptions
-    );
+    const jwt = await token.toJwt();
 
-    console.log("[VOICE] Agent dispatch successful:", {
+    console.log("[LIVEKIT] Token generated:", {
+      identity,
       roomName,
-      agentName: dispatch.agentName,
-      deployment:
-        LIVEKIT_AGENT_DEPLOYMENT || "default",
+      agentName: AGENT_NAME,
+      deployment: AGENT_DEPLOYMENT,
     });
 
     return res.status(200).json({
@@ -101,15 +74,14 @@ router.post("/token", async (req, res) => {
       serverUrl: LIVEKIT_URL,
       roomName,
       identity,
+      participantName: identity,
     });
-
   } catch (error) {
-    console.error("[VOICE TOKEN ERROR]", error);
+    console.error("[LIVEKIT] Token error:", error);
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message || "Unable to start voice session.",
+      message: "Unable to generate LiveKit token.",
     });
   }
 });

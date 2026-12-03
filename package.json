@@ -1,22 +1,20 @@
+
 {
   "name": "terra-voice-agent",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node agent.js dev",
-    "start": "node agent.js start"
+    "dev": "lk agent dev src/agent.js",
+    "start": "lk agent start src/agent.js",
+    "download-files": "lk agent download-files"
   },
   "dependencies": {
-    "@livekit/agents": "^1.10.1",
-    "@livekit/agents-plugin-google": "^1.10.1",
-    "@livekit/agents-plugin-openai": "^1.10.1",
-    "cors": "^2.8.6",
-    "dotenv": "^16.6.1",
-    "express": "^5.3.0",
-    "iconv-lite": "^0.7.3",
-    "livekit-server-sdk": "^2.20.1",
-    "mysql2": "^3.26.0",
-    "zod": "^3.25.0"
+    "@livekit/agents": "1.11.0",
+    "@livekit/agents-plugin-deepgram": "^1.11.0",
+    "@livekit/agents-plugin-openai": "^1.11.0",
+    "@livekit/agents-plugin-cartesia": "^1.11.0",
+    "@livekit/agents-plugin-silero": "^1.11.0",
+    "dotenv": "^16.4.7"
   }
 }
