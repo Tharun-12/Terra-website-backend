@@ -9,10 +9,32 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "Admin@123";
 // POST /api/admin/login
 router.post("/login", (req, res) => {
   const { email, password } = req.body || {};
-  if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
-    return res.json({ success: true });
+
+  if (!email || !password) {
+    return res.status(400).json({
+      success: false,
+      field: !email ? "email" : "password",
+      message: !email ? "Email is required" : "Password is required",
+    });
   }
-  return res.status(401).json({ success: false, message: "Invalid credentials" });
+
+  if (String(email).trim().toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+    return res.status(401).json({
+      success: false,
+      field: "email",
+      message: "Email is incorrect",
+    });
+  }
+
+  if (password !== ADMIN_PASSWORD) {
+    return res.status(401).json({
+      success: false,
+      field: "password",
+      message: "Password is incorrect",
+    });
+  }
+
+  return res.json({ success: true });
 });
 
 // GET /api/admin/contacts
