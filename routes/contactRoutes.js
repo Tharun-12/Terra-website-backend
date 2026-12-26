@@ -3,8 +3,9 @@ import db from "../db.js";
 
 const router = express.Router();
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^[+\d][\d\s-]{6,}$/;
+// Same rules as the frontend
+const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@gmail\.com$/i;
+const PHONE_RE = /^\d{10}$/;
 
 const clean = (value, max) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -18,16 +19,18 @@ router.post("/", async (req, res, next) => {
     const email = clean(body.email, 190);
     const phone = clean(body.phone, 30);
     const organization = clean(body.organization, 190);
-    const type = clean(body.type, 100);
+    // The form sends "subject"; it is stored in the enquiry_type column
+    const subject = clean(body.subject || body.type, 100);
     const message = clean(body.message, 5000);
-
-    const source = body.source === "voice_assistant" ? "voice_assistant" : "web_form";
+    const source =
+      body.source === "voice_assistant" ? "voice_assistant" : "web_form";
 
     const errors = {};
-    if (!name) errors.name = "Name is required";
-    if (!EMAIL_RE.test(email)) errors.email = "Valid email is required";
-    if (phone && !PHONE_RE.test(phone)) errors.phone = "Invalid phone number";
-    if (!message) errors.message = "Message is required";
+    if (!name) errors.name = "Please tell us your name.";
+    if (!EMAIL_RE.test(email)) errors.email = "Please enter a valid Gmail address.";
+    if (!PHONE_RE.test(phone)) errors.phone = "Phone number must be exactly 10 digits.";
+    if (!subject) errors.subject = "Please add a subject for your enquiry.";
+    if (!message) errors.message = "Message is required.";
 
     if (Object.keys(errors).length > 0) {
       return res.status(400).json({
@@ -41,7 +44,7 @@ router.post("/", async (req, res, next) => {
       `INSERT INTO contacts
        (name, email, phone, organization, enquiry_type, message, source)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [name, email, phone || null, organization || null, type || null, message, source]
+      [name, email, phone, organization || null, subject, message, source]
     );
 
     return res.status(201).json({
@@ -56,11 +59,12 @@ router.post("/", async (req, res, next) => {
 });
 
 // GET /api/contact  -> list all submissions (for admin panel)
-router.get("/", async (req, res, next) => {
+router.get("/", async (_req, res, next) => {
   try {
     const [rows] = await db.query(
       `SELECT id, name, email, phone, organization,
-              enquiry_type AS type, message, source, created_at
+              enquiry_type AS type, enquiry_type AS subject,
+              message, source, status, created_at
        FROM contacts
        ORDER BY created_at DESC`
     );
@@ -78,10 +82,12 @@ router.delete("/:id", async (req, res, next) => {
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({ success: false, message: "Invalid id" });
     }
-    const [result] = await db.execute(`DELETE FROM contacts WHERE id = ?`, [id]);
+
+    const [result] = await db.execute("DELETE FROM contacts WHERE id = ?", [id]);
     if (result.affectedRows === 0) {
       return res.status(404).json({ success: false, message: "Not found" });
     }
+
     return res.json({ success: true, message: "Deleted" });
   } catch (err) {
     console.error("[CONTACT] Delete error:", err);
